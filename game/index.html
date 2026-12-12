@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Maze — carry the light, find the exit</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    background: #0b1220;
+    color: #f8f1de;
+    font-family: "Trebuchet MS", Verdana, sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 16px;
+    background: #131f36;
+    border-bottom: 3px solid #ffd23f;
+    flex: 0 0 auto;
+  }
+  .brand { min-width: 230px; }
+  .brand h1 { margin: 0; font-size: 24px; letter-spacing: 2px; color: #ffd23f; line-height: 1; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: #aebdd8; letter-spacing: 0.5px; }
+  .hud { display: flex; gap: 10px; flex: 1; justify-content: center; flex-wrap: wrap; }
+  .stat {
+    background: #0b1220;
+    border: 1px solid #2b3f66;
+    border-radius: 10px;
+    padding: 4px 12px;
+    text-align: center;
+    min-width: 100px;
+  }
+  .stat .label { display: block; font-size: 10px; letter-spacing: 1.5px; color: #aebdd8; }
+  .stat .value { display: block; font-size: 20px; font-weight: bold; color: #ffffff; line-height: 1.15; }
+  .stat.hot .value { color: #ffd23f; }
+  .stat.exit-stat .value { color: #2ee59d; }
+  main { display: flex; gap: 10px; padding: 8px 16px; flex: 1 1 auto; min-height: 0; }
+  #stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    background: #0a0f1c;
+    border: 2px solid #2b3f66;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  #maze-canvas { display: block; cursor: pointer; }
+  #pause-badge {
+    display: none;
+    position: absolute;
+    top: 10px; right: 12px;
+    background: #ffd23f; color: #0b1220;
+    font-weight: bold; padding: 4px 12px; border-radius: 999px; font-size: 13px;
+  }
+  aside {
+    flex: 0 0 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .panel {
+    background: #131f36;
+    border: 1px solid #2b3f66;
+    border-radius: 12px;
+    padding: 8px 11px;
+  }
+  .panel h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: 1.2px; color: #ffd23f; }
+  .panel p { margin: 3px 0; font-size: 13px; line-height: 1.4; color: #e8eefb; }
+  .panel .dim { color: #aebdd8; font-size: 12px; }
+  #minimap-box { width: 232px; margin: 0 auto; }
+  #minimap-canvas { display: block; width: 100%; border-radius: 8px; border: 1px solid #2b3f66; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+  button {
+    font-family: inherit;
+    font-size: 12px; font-weight: bold;
+    padding: 8px 4px;
+    border-radius: 10px;
+    border: 2px solid #ffd23f;
+    background: #ffd23f; color: #0b1220;
+    cursor: pointer;
+  }
+  button.secondary { background: #0b1220; color: #f8f1de; border-color: #2b3f66; }
+  button:hover { filter: brightness(1.08); }
+  .legend { font-size: 12px; line-height: 1.7; color: #e8eefb; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; margin-right: 5px; }
+  footer {
+    flex: 0 0 auto;
+    padding: 4px 16px 6px;
+    font-size: 12px;
+    color: #aebdd8;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  footer b { color: #f8f1de; }
+  #overlay, #start-screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background: rgba(11, 18, 32, 0.88);
+    z-index: 5;
+    padding: 24px;
+  }
+  #overlay h2, #start-screen h2 { margin: 0 0 10px; font-size: 38px; letter-spacing: 2px; color: #ffd23f; }
+  #overlay p, #start-screen p { margin: 6px 0; font-size: 17px; line-height: 1.5; max-width: 560px; }
+  #overlay button, #start-screen button { margin-top: 16px; padding: 12px 26px; font-size: 17px; }
+  #start-screen { position: fixed; }
+  #start-screen .lantern { font-size: 52px; line-height: 1; }
+  kbd {
+    background: #0b1220; border: 1px solid #2b3f66; border-bottom-width: 3px;
+    border-radius: 6px; padding: 1px 7px; font-family: inherit; font-size: 12px;
+  }
+  @media (max-width: 900px) {
+    body { overflow: auto; height: auto; }
+    main { flex-direction: column; }
+    aside { flex-basis: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>🏮 LANTERN MAZE</h1>
+    <p>Carry the light. Find the glowing exit.</p>
+  </div>
+  <div class="hud" aria-label="Run status">
+    <div class="stat"><span class="label">LEVEL</span><span class="value" id="hud-level">LEVEL 1 / 6</span></div>
+    <div class="stat hot"><span class="label">⏱ TIME</span><span class="value" id="hud-time">00:00</span></div>
+    <div class="stat"><span class="label">👣 MOVES</span><span class="value" id="hud-moves">0</span></div>
+    <div class="stat"><span class="label">★ STARS</span><span class="value" id="hud-stars">0/4</span></div>
+    <div class="stat"><span class="label">🔥 LIGHTS (LIVES)</span><span class="value" id="hud-lives">●●●●</span></div>
+    <div class="stat exit-stat"><span class="label">🗺 MAP FOUND</span><span class="value" id="hud-map">0%</span></div>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="maze-canvas" width="840" height="560"></canvas>
+    <div id="pause-badge">PAUSED — press P</div>
+    <div id="overlay">
+      <h2 id="overlay-title">MAZE CLEARED!</h2>
+      <p id="overlay-body"></p>
+      <button id="overlay-button" type="button">NEXT LEVEL →</button>
+    </div>
+  </div>
+  <aside>
+    <div class="panel">
+      <h2>🗺 LIVE MAP — FILLS AS YOU EXPLORE</h2>
+      <div id="minimap-box"><canvas id="minimap-canvas" width="232" height="232"></canvas></div>
+      <p class="dim">Dark = unknown. Walk to reveal it. The exit glows once glimpsed.</p>
+    </div>
+    <div class="panel">
+      <h2>YOUR QUEST</h2>
+      <p id="level-note">Level 1: Learn the maze.</p>
+      <p id="key-legend">Keys to find: Amber</p>
+      <p class="legend">
+        <span class="dot" style="background:#2ee59d"></span>Glowing EXIT gate — reach it to win<br>
+        <span class="dot" style="background:#ffb703"></span>Keys open the matching coloured gate<br>
+        <span class="dot" style="background:#ffe45e"></span>Stars are bonus treasure<br>
+        <span class="dot" style="background:#ff4d6d"></span>Red wisps cost a light + 10 seconds
+      </p>
+    </div>
+    <div class="buttons">
+      <button id="btn-new" type="button">🎲 NEW MAZE</button>
+      <button id="btn-hint" type="button">💡 HINT (+5s)</button>
+      <button id="btn-restart" type="button">↺ RESTART</button>
+      <button id="btn-pause" type="button" class="secondary">⏸ PAUSE (P)</button>
+      <button id="btn-sound" type="button" class="secondary">SOUND: ON</button>
+      <button id="btn-start" type="button" class="secondary" style="display:none">START</button>
+    </div>
+  </aside>
+</main>
+<footer>
+  Move: <b><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></b> or <b><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></b> · Click a square to walk there · <b><kbd>R</kbd></b> Restart · <b><kbd>H</kbd></b> Hint · <b><kbd>P</kbd></b> Pause · <b><kbd>N</kbd></b> New maze · 6 levels, bigger mazes, more keys, more wisps.
+</footer>
+<div id="start-screen">
+  <div class="lantern">🏮</div>
+  <h2>LANTERN MAZE</h2>
+  <p>Carry the light through 6 hand-seeded mazes. Find keys, open gates, dodge the red wisps, gather stars — and reach the glowing green EXIT.</p>
+  <p>Your map fills in only where you have walked. Your time and moves are counted from your first step.</p>
+  <button id="btn-start2" type="button">LIGHT THE LANTERN — PLAY</button>
+  <p class="dim" style="color:#aebdd8">Arrows / WASD to move · click a square to walk there · R restart · H hint · P pause</p>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
